@@ -106,20 +106,26 @@ def render(legacy_scores):
     elif selected=='Wells PE':
         labels=['Dấu hiệu lâm sàng DVT','PE nhiều khả năng hơn chẩn đoán khác','Mạch >100/phút','Bất động ≥3 ngày hoặc phẫu thuật 4 tuần qua','Tiền sử DVT/PE','Ho ra máu','Ung thư hoạt động']
         answers=[checkbox(x) for x in labels]
-        score=wells_pe(*answers);result('Wells PE',score,contributors=[f'{label}: +{weight}' for label, chosen, weight in zip(labels,answers,[3,3,1.5,1.5,1.5,1,1]) if chosen])
+        reviewed=st.checkbox('Đã đánh giá đủ 7 tiêu chí Wells; mục không tích đã xác nhận là không có',key='wells_reviewed')
+        if reviewed:
+            score=wells_pe(*answers);result('Wells PE',score,contributors=[f'{label}: +{weight}' for label, chosen, weight in zip(labels,answers,[3,3,1.5,1.5,1.5,1,1]) if chosen])
+        else:st.info('Chưa xác nhận đủ 7 tiêu chí Wells. Không xuất tổng điểm.')
         st.caption('Phân loại 2 mức: >4 PE likely; ≤4 PE unlikely. Không đồng nghĩa loại trừ PE; phối hợp xác suất trước xét nghiệm và chiến lược xét nghiệm phù hợp.')
     elif selected=='PERC':
         low=st.checkbox('Bác sĩ đã xác định xác suất PE trước xét nghiệm THẤP',value=False)
         age=num('Tuổi',18,120);hr=num('Mạch /phút',0,250);spo2=num('SpO₂ khí phòng (%)',0,100)
         fields=['Sưng một chân','Ho ra máu','Phẫu thuật/chấn thương gần đây (theo tiêu chí PERC)','Tiền sử DVT/PE','Sử dụng hormone ngoại sinh']
-        flags=[checkbox(s) for s in fields]
-        if required(age,hr,spo2):
-            d=perc(age,hr,spo2,*flags)
+        flags=[st.selectbox(label, ['Chưa đánh giá', 'Không', 'Có'], index=0, key=f'perc_flag_{i}') for i,label in enumerate(fields)]
+        all_checked=all(v != 'Chưa đánh giá' for v in flags)
+        if required(age,hr,spo2) and all_checked:
+            d=perc(age,hr,spo2,*[v=='Có' for v in flags])
             st.write('Tiêu chí dương tính: '+(', '.join(k for k,v in d.items() if v) or 'Không có'))
-            show_next_steps('PERC', low_pretest=low, any_positive=any(d.values()))
+            show_next_steps('PERC', low_pretest=low, any_positive=any(d.values()), all_checked=True)
             if not low:st.warning('CHƯA ĐỦ ĐIỀU KIỆN ÁP DỤNG PERC: xác suất lâm sàng thấp chưa được xác nhận.')
             elif any(d.values()):st.warning('PERC dương tính: không dùng quy tắc này để loại trừ PE.')
-            else:st.success('PERC âm tính trong bối cảnh xác suất trước xét nghiệm thấp đã xác nhận. Cần đối chiếu quy trình PE của cơ sở.')
+            else:st.success('PERC âm tính: cả 8 tiêu chí đều âm tính và bác sĩ đã xác nhận xác suất PE thấp. Cần đối chiếu phác đồ của cơ sở.')
+        elif all(v is not None for v in [age,hr,spo2]) and not all_checked:
+            st.info('Chưa đánh giá đủ 8 tiêu chí PERC; không xuất kết luận âm tính.')
         st.caption('Không dùng PERC cho người có xác suất trước xét nghiệm trung bình/cao, hoặc tình huống đặc biệt ngoài phạm vi thẩm định.')
     elif selected=='Glasgow-Blatchford':
         u=num('Urê máu (mmol/L; KHÔNG PHẢI BUN mg/dL)',0,100,step=.1)
@@ -128,7 +134,8 @@ def render(legacy_scores):
         sbp=num('HATT (mmHg)',0,300);pulse=num('Mạch (/phút)',0,250)
         labels=['Đi ngoài phân đen','Ngất','Bệnh gan','Suy tim']
         flags=[checkbox(s) for s in labels]
-        if required(u,sex,hb,sbp,pulse):
+        history_reviewed=st.checkbox('Đã hỏi đủ 4 yếu tố bệnh sử; mục không tích thực sự không có',key='gbs_history_reviewed')
+        if required(u,sex,hb,sbp,pulse) and history_reviewed:
             v=gbs(u,hb,sex,sbp,pulse,*flags)
             result('Glasgow-Blatchford',v,'/23','GBS 0–1 chỉ hỗ trợ xác định nhóm nguy cơ rất thấp trong bối cảnh phù hợp; quyết định ra viện cần các điều kiện an toàn khác.', contributors=[f'Urê: {u:g} mmol/L',f'Hb: {hb:g} g/dL',f'HATT: {sbp:g} mmHg',f'Mạch: {pulse:g}/phút']+[label for label,flag in zip(labels,flags) if flag])
     elif selected=='CHA₂DS₂-VA':
@@ -139,7 +146,8 @@ def render(legacy_scores):
                 'Đái tháo đường','Đột quỵ/TIA/thuyên tắc động mạch trước đây',
                 'Bệnh mạch vành hoặc bệnh động mạch ngoại biên theo tiêu chí ESC']
         flags=[checkbox(x,key=f'cha_va_{i}') for i,x in enumerate(labels)]
-        if required(age):
+        factors_reviewed=st.checkbox('Đã kiểm tra đủ các yếu tố CHA₂DS₂-VA; mục không tích là không có',key='chads_factors_reviewed')
+        if required(age) and factors_reviewed:
             v=chads_va(age,*flags)
             result('CHA₂DS₂-VA',v,'/8',contributors=[f'Tuổi {age:g} năm']+[label for label,flag in zip(labels,flags) if flag])
             if v==0:st.info('Điểm 0: nguy cơ theo thang điểm thấp; vẫn cần đánh giá toàn bộ bệnh cảnh.')
@@ -153,7 +161,10 @@ def render(legacy_scores):
     elif selected=='HAS-BLED':
         labels=['Huyết áp tâm thu >160 mmHg không kiểm soát','Chức năng thận bất thường theo định nghĩa HAS-BLED','Chức năng gan bất thường theo định nghĩa HAS-BLED','Tiền sử đột quỵ','Tiền sử/xu hướng xuất huyết','INR dao động (chỉ khi dùng VKA)','Tuổi >65','Dùng thuốc tăng nguy cơ chảy máu (NSAID/kháng kết tập)','Rượu quá mức (theo định nghĩa thang điểm)']
         flags=[checkbox(s) for s in labels]
-        score=has_bled(*flags);result('HAS-BLED',score,'/9','Điểm cao gợi ý cần điều chỉnh yếu tố nguy cơ và theo dõi; không phải lý do độc lập để từ chối chống đông.',contributors=[label for label,flag in zip(labels,flags) if flag])
+        factors_reviewed=st.checkbox('Đã đánh giá đủ các yếu tố HAS-BLED; mục không tích là không có',key='hasbled_factors_reviewed')
+        if factors_reviewed:
+            score=has_bled(*flags);result('HAS-BLED',score,'/9','Điểm cao gợi ý cần điều chỉnh yếu tố nguy cơ và theo dõi; không phải lý do độc lập để từ chối chống đông.',contributors=[label for label,flag in zip(labels,flags) if flag])
+        else:st.info('Chưa xác nhận đủ các yếu tố HAS-BLED. Không xuất tổng điểm.')
     elif selected=='CrCl Cockcroft–Gault':
         age=num('Tuổi (≥18)',18,120);weight=num('Cân nặng dùng tính toán (kg)',1,350,step=.1)
         sex=st.selectbox('Giới tính sử dụng trong công thức',['Nam','Nu'],index=None,format_func=lambda s:'Nam' if s=='Nam' else 'Nữ')

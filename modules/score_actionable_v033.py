@@ -5,6 +5,7 @@ an already-computed, complete score and optional verified patient inputs.
 """
 from dataclasses import dataclass
 from typing import Optional
+from math import isfinite
 from modules.score_recommendations import guidance as base_guidance
 
 @dataclass(frozen=True)
@@ -40,8 +41,28 @@ def interpret(name: str, score: Optional[float] = None, **ctx) -> ActionCard:
     """Return a score-aware summary; all ctx fields are optional, never inferred."""
     if name not in REF:
         raise ValueError('Unsupported score')
-    if score is None and name not in ('PERC',):
-        raise ValueError('Incomplete score must not be interpreted')
+    if name == 'PERC':
+        # PERC does not have a numeric risk score. Clinical eligibility and all
+        # eight criteria must be established before a negative interpretation.
+        if score is not None:
+            raise ValueError('PERC is a rule, not a numeric score')
+        if ctx.get('low_pretest') is True and ctx.get('any_positive') is not True and (ctx.get('all_checked') is not True or ctx.get('any_positive') is not False):
+            raise ValueError('Cannot interpret PERC negative before all criteria are assessed')
+    else:
+        if score is None or isinstance(score, bool) or not isinstance(score, (int, float)) or not isfinite(score):
+            raise ValueError('Incomplete or invalid score must not be interpreted')
+        bounds = {'GCS': (3, 15), 'qSOFA': (0, 3), 'NEWS2': (0, 20),
+                  'CURB-65': (0, 5), 'HEART': (0, 10), 'Wells PE': (0, 12.5),
+                  'NIHSS': (0, 42), 'SOFA': (0, 24), 'Glasgow-Blatchford': (0, 23),
+                  'CHA₂DS₂-VA': (0, 8), 'HAS-BLED': (0, 9)}
+        if name in bounds:
+            lo, hi = bounds[name]
+            if not lo <= score <= hi:
+                raise ValueError('Score outside the validated scale range')
+            if name != 'Wells PE' and score != int(score):
+                raise ValueError('Score must be an integer for this scale')
+        elif score < 0:
+            raise ValueError('Calculated value must not be negative')
     # Keep the backwards-compatible, validated safety language from v0.3.2.
     b = base_guidance(name, score, **ctx)
     severity = 'Kết quả cần đối chiếu lâm sàng'
@@ -54,9 +75,18 @@ def interpret(name: str, score: Optional[float] = None, **ctx) -> ActionCard:
         if p:
             parts.append(str(p))
     if name == 'GCS':
-        severity = ('Giảm đáp ứng rất nặng' if score <= 8 else 'Giảm đáp ứng đáng kể' if score <= 12 else 'Giảm đáp ứng nhẹ / theo dõi')
-        meaning = (f'GCS {int(score)}/15. Trong CHẤN THƯƠNG SỌ NÃO, mức 9–12 thường được xếp trung bình; '
-                   'ngoài chấn thương, điểm chỉ phản ánh mức đáp ứng khi khám.') if 9 <= score <= 12 else f'GCS {int(score)}/15: {severity.lower()} tại thời điểm đánh giá.'
+        if score == 15:
+            severity = 'Đáp ứng đầy đủ theo ba thành phần GCS (E4 V5 M6)'
+            meaning = 'GCS 15/15: điểm tối đa, đáp ứng đầy đủ khi khám. Không có bằng chứng giảm đáp ứng theo GCS tại thời điểm này.'
+        elif score >= 13:
+            severity = 'Đáp ứng dưới mức tối đa (GCS 13–14)'
+            meaning = f'GCS {int(score)}/15: giảm ít nhất một thành phần đáp ứng; cần làm rõ nguyên nhân. Trong chấn thương sọ não, 13–15 thuộc nhóm chấn thương nhẹ theo GCS, nhưng không đồng nghĩa trạng thái ý thức bình thường.'
+        elif score >= 9:
+            severity = 'Giảm đáp ứng đáng kể (GCS 9–12)'
+            meaning = f'GCS {int(score)}/15: giảm đáp ứng đáng kể. Trong CHẤN THƯƠNG SỌ NÃO, 9–12 thường thuộc nhóm trung bình; ngoài chấn thương, không được suy mức độ tổn thương chỉ từ điểm.'
+        else:
+            severity = 'Giảm đáp ứng nặng (GCS 3–8)'
+            meaning = f'GCS {int(score)}/15: giảm đáp ứng nặng, cần đánh giá khẩn đường thở và nguyên nhân. Không tự kết luận chỉ định đặt NKQ từ điểm.'
         flags += ['Không bảo vệ được đường thở, giảm thông khí, tụt SpO₂, co giật hoặc ý thức đang xấu đi: đánh giá ABC ngay.',
                   'Không đặt hoặc loại trừ chỉ định đặt nội khí quản chỉ dựa vào một giá trị GCS.']
         steps = ['Đánh giá đường thở/bảo vệ đường thở, SpO₂, thông khí, huyết áp và glucose mao mạch.',
@@ -74,8 +104,8 @@ def interpret(name: str, score: Optional[float] = None, **ctx) -> ActionCard:
                  'Đối chiếu ảnh ngực và bệnh đồng mắc, khả năng ăn uống/tuân thủ thuốc, hoàn cảnh xã hội.']
         flags += ['Suy hô hấp, sốc, lú lẫn tiến triển hoặc nghi sepsis có thể cần xử trí khẩn dù CURB-65 thấp.']
     elif name == 'NIHSS':
-        severity = 'Thiếu hụt nhẹ' if score <= 4 else 'Thiếu hụt mức trung bình' if score <= 15 else 'Thiếu hụt trung bình–nặng' if score <= 20 else 'Thiếu hụt rất nặng'
-        meaning = f'NIHSS {int(score)}/42: {severity.lower()} theo phân nhóm mô tả thường dùng (0–4 / 5–15 / 16–20 / ≥21), không phải chỉ định điều trị.'
+        severity = 'Không ghi nhận thiếu hụt bằng các mục NIHSS đã chấm' if score == 0 else 'Thiếu hụt nhẹ' if score <= 4 else 'Thiếu hụt mức trung bình' if score <= 15 else 'Thiếu hụt trung bình–nặng' if score <= 20 else 'Thiếu hụt rất nặng'
+        meaning = (f'NIHSS {int(score)}/42: {severity.lower()}. ' + ('NIHSS 0 vẫn không loại trừ đột quỵ, nhất là tuần hoàn sau.' if score == 0 else 'Phân nhóm thường dùng: 1–4 / 5–15 / 16–20 / ≥21; không suy chỉ định điều trị từ tổng điểm.'))
         steps = ['Xác định last-known-well, đo glucose ngay, khám dấu thần kinh khu trú và tình trạng chức năng trước biến cố.',
                  'Nếu nghi đột quỵ cấp: kích hoạt stroke pathway, chụp não và đánh giá mạch máu theo quy trình cấp cứu.',
                  'Đánh giá mức độ gây tàn phế, chống chỉ định và hội chẩn đội đột quỵ; ghi NIHSS theo từng mục và thời điểm.']
@@ -103,7 +133,7 @@ def interpret(name: str, score: Optional[float] = None, **ctx) -> ActionCard:
         severity = 'PE likely theo cách chia hai mức' if score > 4 else 'PE unlikely theo cách chia hai mức'
         flags.append('Bệnh nhân huyết động không ổn định cần đánh giá PE nguy cơ cao và nguyên nhân sốc theo phác đồ, không chờ điểm.')
     elif name == 'PERC':
-        severity = 'Không đủ điều kiện' if ctx.get('low_pretest') is not True else 'PERC dương tính' if ctx.get('any_positive') is True else 'PERC âm tính trong nhóm nguy cơ thấp'
+        severity = 'Không đủ điều kiện' if ctx.get('low_pretest') is not True else 'PERC dương tính' if ctx.get('any_positive') is True else 'PERC âm tính trong nhóm nguy cơ thấp đã kiểm đủ 8 tiêu chí'
         flags.append('PERC âm tính không được dùng nếu bác sĩ chưa xác nhận xác suất PE thấp.')
     elif name == 'Glasgow-Blatchford':
         severity = 'Nguy cơ rất thấp theo ngưỡng GBS' if score <= 1 else 'Không thuộc nhóm nguy cơ rất thấp'

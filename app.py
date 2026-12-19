@@ -49,23 +49,30 @@ def scores_legacy(embedded=False,forced_name=None):
     name=forced_name if forced_name is not None else st.selectbox('Chọn thang điểm',['GCS','qSOFA','NEWS2','CURB-65'])
     if name=='GCS':
         a,b,c=st.columns(3)
-        with a: e=st.selectbox('Mở mắt (E)',[4,3,2,1],format_func=lambda v:{4:'4 · Tự nhiên',3:'3 · Khi gọi',2:'2 · Khi đau',1:'1 · Không'}[v])
-        with b: v=st.selectbox('Lời nói (V)',[5,4,3,2,1],format_func=lambda x:{5:'5 · Định hướng',4:'4 · Lú lẫn',3:'3 · Từ không phù hợp',2:'2 · Âm không hiểu',1:'1 · Không'}[x])
-        with c: m=st.selectbox('Vận động (M)',[6,5,4,3,2,1],format_func=lambda x:{6:'6 · Làm theo lệnh',5:'5 · Định vị đau',4:'4 · Rút chi',3:'3 · Gấp bất thường',2:'2 · Duỗi bất thường',1:'1 · Không'}[x])
-        st.metric('GCS',f'{gcs(e,v,m)}/15');st.caption(f'E{e} V{v} M{m}. Khi không đánh giá được do NKQ/an thần, không tự chấm V=1; ghi thành phần không kiểm tra được.')
-        from ui.scores_panel_v03 import show_next_steps
-        show_next_steps('GCS',gcs(e,v,m),contributors=[f'Mở mắt E{e}', f'Lời nói V{v}', f'Vận động M{m}'])
+        with a: e=st.selectbox('Mở mắt (E)',[4,3,2,1],index=None,placeholder='Chưa đánh giá',format_func=lambda v:{4:'4 · Tự nhiên',3:'3 · Khi gọi',2:'2 · Khi đau',1:'1 · Không'}[v])
+        with b: v=st.selectbox('Lời nói (V)',[5,4,3,2,1],index=None,placeholder='Chưa đánh giá',format_func=lambda x:{5:'5 · Định hướng',4:'4 · Lú lẫn',3:'3 · Từ không phù hợp',2:'2 · Âm không hiểu',1:'1 · Không'}[x])
+        with c: m=st.selectbox('Vận động (M)',[6,5,4,3,2,1],index=None,placeholder='Chưa đánh giá',format_func=lambda x:{6:'6 · Làm theo lệnh',5:'5 · Định vị đau',4:'4 · Rút chi',3:'3 · Gấp bất thường',2:'2 · Duỗi bất thường',1:'1 · Không'}[x])
+        if all(x is not None for x in (e,v,m)):
+            st.metric('GCS',f'{gcs(e,v,m)}/15')
+            st.caption(f'E{e} V{v} M{m}. Khi không đánh giá được do NKQ/an thần, không tự chấm V=1; ghi thành phần không kiểm tra được.')
+            from ui.scores_panel_v03 import show_next_steps
+            show_next_steps('GCS',gcs(e,v,m),contributors=[f'Mở mắt E{e}', f'Lời nói V{v}', f'Vận động M{m}'])
+        else:st.info('Chưa đánh giá đủ E/V/M: không tự mặc định GCS 15.')
     elif name=='qSOFA':
         a,b=st.columns(2)
         with a: rr=field('Nhịp thở /phút',20,max_value=100)
         with b: sbp=field('Huyết áp tâm thu mmHg',120,max_value=300)
-        altered=st.checkbox('Thay đổi ý thức (GCS < 15)')
-        score=qsofa(rr,sbp,altered);st.metric('qSOFA',f'{score}/3')
+        altered=st.selectbox('Thay đổi ý thức (GCS <15)', ['Chưa đánh giá','Không','Có'],index=0)
+        if altered=='Chưa đánh giá':
+            st.info('Chưa đánh giá ý thức: không xuất qSOFA.')
+            return
+        score=qsofa(rr,sbp,altered=='Có');st.metric('qSOFA',f'{score}/3')
         st.caption('qSOFA không được dùng một mình để loại trừ hoặc sàng lọc nhiễm khuẩn huyết.')
         from ui.scores_panel_v03 import show_next_steps
-        show_next_steps('qSOFA',score,contributors=([f'Nhịp thở {rr:g}/phút ≥22' ] if rr >= 22 else []) + ([f'HATT {sbp:g} mmHg ≤100'] if sbp <= 100 else []) + (['Thay đổi ý thức'] if altered else []))
+        show_next_steps('qSOFA',score,contributors=([f'Nhịp thở {rr:g}/phút ≥22' ] if rr >= 22 else []) + ([f'HATT {sbp:g} mmHg ≤100'] if sbp <= 100 else []) + (['Thay đổi ý thức'] if altered=='Có' else []))
     elif name=='CURB-65':
-        c=st.checkbox('Lú lẫn mới xuất hiện')
+        confusion_state=st.selectbox('Lú lẫn mới xuất hiện', ['Chưa đánh giá','Không','Có'],index=0)
+        c=(confusion_state=='Có')
         a,b,d=st.columns(3)
         with a: u=field('Urê (mmol/L)',5,step=.1,max_value=100)
         with b: rr=field('Nhịp thở /phút',18,max_value=100)
@@ -73,6 +80,9 @@ def scores_legacy(embedded=False,forced_name=None):
         a,b=st.columns(2)
         with a: sbp=field('HATT mmHg',120,max_value=300)
         with b: dbp=field('HATTr mmHg',80,max_value=200)
+        if confusion_state=='Chưa đánh giá':
+            st.info('Chưa đánh giá lú lẫn mới: không xuất CURB-65.')
+            return
         st.metric('CURB-65',f'{curb65(c,u,rr,sbp,dbp,age)}/5')
         st.caption('Dùng trong đánh giá viêm phổi mắc phải cộng đồng ở người lớn; không thay thế đánh giá mức độ nặng và chỉ định nhập viện.')
         from ui.scores_panel_v03 import show_next_steps
@@ -82,8 +92,12 @@ def scores_legacy(embedded=False,forced_name=None):
         with a: rr=field('Nhịp thở /phút',18,max_value=100);spo2=field('SpO₂ (%)',97,max_value=100)
         with b: sbp=field('HATT (mmHg)',120,max_value=300);pulse=field('Mạch /phút',85,max_value=250)
         with c:temp=field('Nhiệt độ °C',37,step=.1,min_value=25,max_value=45)
-        oxygen=st.checkbox('Đang thở oxy bổ sung')
-        alert=st.checkbox('Tỉnh táo, không có lú lẫn mới (Alert)',value=True)
+        oxygen_state=st.selectbox('Đang thở oxy bổ sung', ['Chưa đánh giá','Không','Có'],index=0)
+        alert_state=st.selectbox('Ý thức: tỉnh táo hoàn toàn / thay đổi ý thức mới', ['Chưa đánh giá','Tỉnh táo','Thay đổi ý thức mới'],index=0)
+        if 'Chưa đánh giá' in (oxygen_state,alert_state):
+            st.info('Chưa xác nhận oxy bổ sung và ý thức: không xuất NEWS2.')
+            return
+        oxygen=(oxygen_state=='Có');alert=(alert_state=='Tỉnh táo')
         scale=st.radio('Thang SpO₂',['Scale 1','Scale 2 (chỉ khi bác sĩ chỉ định, mục tiêu 88–92%)'],horizontal=False)
         score,parts=news2(rr,spo2,oxygen,sbp,pulse,temp,alert,1 if scale.startswith('Scale 1') else 2)
         st.metric('NEWS2',score);st.dataframe([{'Thông số':k,'Điểm':v} for k,v in parts.items()],hide_index=True,use_container_width=True)

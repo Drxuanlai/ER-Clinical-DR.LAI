@@ -1,7 +1,7 @@
 import pytest
 from modules.score_actionable_v033 import interpret, REF
 
-@pytest.mark.parametrize('name,score',[(n,2) for n in REF if n != 'PERC'])
+@pytest.mark.parametrize('name,score',[(n,3 if n == 'GCS' else 2) for n in REF if n != 'PERC'])
 def test_each_tool_has_specific_guidance(name,score):
     r=interpret(name,score)
     assert r.severity and r.meaning and r.next_steps and r.source_url.startswith('https://')
