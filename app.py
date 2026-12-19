@@ -1,5 +1,6 @@
 import streamlit as st
 from modules.calculators import gcs,qsofa,curb65,news2,abg,infusion_rate,reverse_dose
+from modules.abg_advanced import analyze_abg, parse_number
 
 st.set_page_config(page_title='ER Clinical Copilot', page_icon='🩺', layout='wide', initial_sidebar_state='collapsed')
 st.markdown('''<style>
@@ -83,34 +84,66 @@ def scores():
         st.caption('Scale 2 không áp dụng mặc định cho mọi người bệnh COPD. Tham khảo NEWS2 RCP.')
 
 def abg_view():
-    top('⚗️ Phân tích khí máu')
+    top('⚗️ Phân tích khí máu · v0.2')
+    st.caption('Nhập số thập phân với dấu phẩy hoặc dấu chấm. pH giữ nguyên ba chữ số (ví dụ 7,497). Các công thức bù trừ là ước lượng.')
     a,b,c=st.columns(3)
-    with a:ph=field('pH',7.4,step=.01,min_value=6.6,max_value=7.9)
-    with b:co2=field('PaCO₂ (mmHg)',40,min_value=5,max_value=150)
-    with c:hco3=field('HCO₃⁻ (mmol/L)',24,step=.1,min_value=1,max_value=60)
-    with st.expander('Điện giải và albumin (để tính AG)',expanded=False):
-        include=st.checkbox('Có Na và Cl')
-        if include:
-            a,b=st.columns(2)
-            with a:na=field('Na (mmol/L)',140,min_value=90,max_value=190)
-            with b:cl=field('Cl (mmol/L)',104,min_value=50,max_value=150)
-        hasalb=st.checkbox('Có albumin (g/dL)',disabled=not include)
-        if include and hasalb:alb=field('Albumin g/dL',4,step=.1,min_value=.5,max_value=7)
+    with a: ph_text=st.text_input('pH',value='7,400',key='abg_ph_text',help='Nhập 7,497 hoặc 7.497; không tự làm tròn.')
+    with b: co2_text=st.text_input('PaCO₂ (mmHg)',value='40',key='abg_co2_text')
+    with c: hco3_text=st.text_input('HCO₃⁻ (mmol/L)',value='24',key='abg_hco3_text')
+    with st.expander('Điện giải, lactate và albumin (tùy chọn)',expanded=True):
+        has_electrolytes=st.checkbox('Có Na⁺ và Cl⁻ để tính AG',value=False)
+        if has_electrolytes:
+            c1,c2=st.columns(2)
+            with c1:na_text=st.text_input('Na⁺ (mmol/L)',value='140')
+            with c2:cl_text=st.text_input('Cl⁻ (mmol/L)',value='104')
+        has_albumin=st.checkbox('Có albumin (g/dL)',disabled=not has_electrolytes)
+        if has_electrolytes and has_albumin:albumin_text=st.text_input('Albumin (g/dL)',value='4,0')
+        c1,c2=st.columns(2)
+        with c1:
+            has_k=st.checkbox('Có kali máu')
+            if has_k:k_text=st.text_input('K⁺ (mmol/L)',value='4,0')
+        with c2:
+            has_lac=st.checkbox('Có lactate')
+            if has_lac:lactate_text=st.text_input('Lactate (mmol/L)',value='1,0')
     try:
-        r=abg(ph,co2,hco3,na if include else None,cl if include else None,alb if include and hasalb else None)
-        st.subheader(r['ph_state'])
-        for x in r['findings']:st.write('• '+x)
-        if not r['findings']:st.write('Chưa đủ bằng chứng để phân loại một rối loạn đơn thuần từ ba thông số; xem thêm bối cảnh và xét nghiệm.')
-        if 'winter' in r:
-            st.metric('PaCO₂ dự kiến theo Winter',f"{r['winter'][0]}–{r['winter'][1]} mmHg")
-            st.write(r['winter_interpretation'])
+        ph=parse_number(ph_text,'pH')
+        paco2=parse_number(co2_text,'PaCO₂')
+        hco3=parse_number(hco3_text,'HCO₃⁻')
+        na=parse_number(na_text,'Na⁺') if has_electrolytes else None
+        cl=parse_number(cl_text,'Cl⁻') if has_electrolytes else None
+        albumin=parse_number(albumin_text,'Albumin') if has_electrolytes and has_albumin else None
+        k=parse_number(k_text,'K⁺') if has_k else None
+        lac=parse_number(lactate_text,'Lactate') if has_lac else None
+        r=analyze_abg(ph,paco2,hco3,na=na,cl=cl,albumin=albumin,k=k,lactate=lac)
+        st.subheader('1. Kết luận toan–kiềm')
+        st.markdown(f'**{r["ph_state"]} — {r["primary"]}**')
+        st.write(r['primary_detail'])
+        st.subheader('2. Bù trừ dự kiến')
+        if r['compensations']:
+            for comp in r['compensations']:
+                st.markdown(f'**{comp["name"]}**')
+                st.write(f'Dự kiến: **{comp["expected"]:g} {comp["unit"]}** · Khoảng ước lượng: **{comp["low"]:g}–{comp["high"]:g} {comp["unit"]}** · Thực tế: **{comp["measured"]:g} {comp["unit"]}**')
+                st.caption('Công thức: '+comp['formula'])
+                if comp['state']=='WITHIN_EXPECTED':st.success('Trong khoảng bù trừ ước lượng của giả thuyết này.')
+                elif comp['state']=='BELOW_EXPECTED':st.warning('THẤP hơn khoảng dự kiến: cân nhắc thêm rối loạn phối hợp.')
+                else:st.warning('CAO hơn khoảng dự kiến: cân nhắc thêm rối loạn phối hợp.')
+        else:st.info('Không áp dụng an toàn công thức bù trừ đơn thuần cho mẫu này.')
+        st.subheader('3. Anion gap và điện giải')
         if 'ag' in r:
-            st.metric('Anion gap (không K⁺)',f"{r['ag']} mmol/L")
-            if 'ag_corrected' in r:st.write(f"AG hiệu chỉnh albumin: **{r['ag_corrected']} mmol/L**")
-            if 'delta_ratio' in r:st.write(f"Delta ratio (tham khảo): **{r['delta_ratio']}**")
-        for w in r['warnings']:st.caption('⚠ '+w)
-        st.caption('Chỉ có Winter được đánh giá bù trừ tự động trong MVP. Không diễn giải bù trừ hô hấp mạn/kiềm chuyển hóa bằng quy tắc một chiều khi chưa xác định thời gian bệnh.')
-    except ValueError as e:st.error(str(e))
+            g=r['ag']
+            st.metric('AG = Na⁺ − (Cl⁻ + HCO₃⁻), không K⁺',f'{g["value"]:g} mmol/L')
+            st.write(g['interpretation'])
+            st.caption(g['reference'])
+            if g['corrected'] is not None:st.metric('AG hiệu chỉnh albumin',f'{g["corrected"]:g} mmol/L')
+            else:st.caption('Chưa có albumin; AG chưa hiệu chỉnh.')
+        else:st.info('Nhập Na⁺ và Cl⁻ để tính AG.')
+        for note in r['notes']:st.info(note)
+        for alert in r['alerts']:st.warning(alert)
+        with st.expander('Kiểm tra tính nhất quán của ba thông số'):
+            st.write(f'pH tính lại theo Henderson–Hasselbalch ≈ {r["ph_calculated"]:.3f}; chênh so với pH nhập: {r["ph_delta"]:.3f}.')
+            st.caption('HCO₃⁻ trên nhiều máy khí máu được tính từ pH/PaCO₂; kiểm tra này không phải xác minh độc lập.')
+        st.caption('Chỉ áp dụng cho mẫu khí máu động mạch người lớn. Không tự xác định nguyên nhân hoặc phác đồ điều trị. Cần bệnh sử, thông khí/oxy, điều trị đang dùng, xét nghiệm và quy trình cơ sở.')
+    except ValueError as exc:st.error(str(exc))
 
 def pressors():
     top('💧 Quy đổi tốc độ truyền vận mạch')
