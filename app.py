@@ -28,7 +28,7 @@ def header():
 
 def home():
     header()
-    cards=[('📋  Thang điểm','GCS · qSOFA · NEWS2 · CURB-65','scores',True),('💉  Liều thuốc','Theo cân nặng, chức năng thận và chỉ định','meds',False),('💧  Vận mạch','Quy đổi mcg/kg/phút ↔ mL/giờ','pressors',True),('⚗️  Khí máu','pH · PaCO₂ · HCO₃⁻ · AG · Winter','abg',True),('♡  ECG nhanh','Nhịp · QRS · QTc · ST–T','ecg',False),('📖  Phác đồ cấp cứu','Checklist theo bệnh cảnh','protocols',False)]
+    cards=[('📋  Thang điểm','14 công cụ · tìm theo bệnh cảnh','scores',True),('💉  Liều thuốc','Theo cân nặng, chức năng thận và chỉ định','meds',False),('💧  Vận mạch','Quy đổi mcg/kg/phút ↔ mL/giờ','pressors',True),('⚗️  Khí máu','pH · PaCO₂ · HCO₃⁻ · AG · Winter','abg',True),('♡  ECG nhanh','Nhịp · QRS · QTc · ST–T','ecg',False),('📖  Phác đồ cấp cứu','Checklist theo bệnh cảnh','protocols',False)]
     for i in range(0,len(cards),2):
         cols=st.columns(2,gap='medium')
         for col,(name,desc,target,enabled) in zip(cols,cards[i:i+2]):
@@ -42,9 +42,11 @@ def top(title):
     if st.button('← Trang chủ',key='back'):go('home');st.rerun()
     st.header(title)
 
-def scores():
-    top('📋 Thang điểm cấp cứu')
-    name=st.selectbox('Chọn thang điểm',['GCS','qSOFA','NEWS2','CURB-65'])
+def scores_legacy(embedded=False,forced_name=None):
+    if not embedded:
+        top('📋 Thang điểm cấp cứu')
+
+    name=forced_name if forced_name is not None else st.selectbox('Chọn thang điểm',['GCS','qSOFA','NEWS2','CURB-65'])
     if name=='GCS':
         a,b,c=st.columns(3)
         with a: e=st.selectbox('Mở mắt (E)',[4,3,2,1],format_func=lambda v:{4:'4 · Tự nhiên',3:'3 · Khi gọi',2:'2 · Khi đau',1:'1 · Không'}[v])
@@ -167,6 +169,11 @@ def pressors():
         st.code('mL/giờ = [liều (mcg/kg/phút) × cân nặng (kg) × 60] / nồng độ (mcg/mL)')
         st.error('TRƯỚC KHI ÁP DỤNG: đối chiếu loại thuốc, dạng muối/đơn vị hoạt chất, pha cuối, chỉ định, cân nặng sử dụng, y lệnh và bơm truyền; kiểm tra độc lập bởi nhân viên có thẩm quyền.')
     except ValueError as e:st.error(str(e))
+
+def scores():
+    top('📋 Thang điểm cấp cứu')
+    from ui.scores_panel_v03 import render
+    render(scores_legacy)
 
 if st.session_state.page=='home':home()
 elif st.session_state.page=='scores':scores()
