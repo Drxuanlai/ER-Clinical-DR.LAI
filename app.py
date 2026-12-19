@@ -53,6 +53,8 @@ def scores_legacy(embedded=False,forced_name=None):
         with b: v=st.selectbox('Lời nói (V)',[5,4,3,2,1],format_func=lambda x:{5:'5 · Định hướng',4:'4 · Lú lẫn',3:'3 · Từ không phù hợp',2:'2 · Âm không hiểu',1:'1 · Không'}[x])
         with c: m=st.selectbox('Vận động (M)',[6,5,4,3,2,1],format_func=lambda x:{6:'6 · Làm theo lệnh',5:'5 · Định vị đau',4:'4 · Rút chi',3:'3 · Gấp bất thường',2:'2 · Duỗi bất thường',1:'1 · Không'}[x])
         st.metric('GCS',f'{gcs(e,v,m)}/15');st.caption(f'E{e} V{v} M{m}. Khi không đánh giá được do NKQ/an thần, không tự chấm V=1; ghi thành phần không kiểm tra được.')
+        from ui.scores_panel_v03 import show_next_steps
+        show_next_steps('GCS',gcs(e,v,m))
     elif name=='qSOFA':
         a,b=st.columns(2)
         with a: rr=field('Nhịp thở /phút',20,max_value=100)
@@ -60,6 +62,8 @@ def scores_legacy(embedded=False,forced_name=None):
         altered=st.checkbox('Thay đổi ý thức (GCS < 15)')
         score=qsofa(rr,sbp,altered);st.metric('qSOFA',f'{score}/3')
         st.caption('qSOFA không được dùng một mình để loại trừ hoặc sàng lọc nhiễm khuẩn huyết.')
+        from ui.scores_panel_v03 import show_next_steps
+        show_next_steps('qSOFA',score)
     elif name=='CURB-65':
         c=st.checkbox('Lú lẫn mới xuất hiện')
         a,b,d=st.columns(3)
@@ -71,6 +75,8 @@ def scores_legacy(embedded=False,forced_name=None):
         with b: dbp=field('HATTr mmHg',80,max_value=200)
         st.metric('CURB-65',f'{curb65(c,u,rr,sbp,dbp,age)}/5')
         st.caption('Dùng trong đánh giá viêm phổi mắc phải cộng đồng ở người lớn; không thay thế đánh giá mức độ nặng và chỉ định nhập viện.')
+        from ui.scores_panel_v03 import show_next_steps
+        show_next_steps('CURB-65',curb65(c,u,rr,sbp,dbp,age))
     else:
         a,b,c=st.columns(3)
         with a: rr=field('Nhịp thở /phút',18,max_value=100);spo2=field('SpO₂ (%)',97,max_value=100)
@@ -84,6 +90,8 @@ def scores_legacy(embedded=False,forced_name=None):
         if score>=7:st.warning('NEWS2 ≥7: mức nguy cơ cao theo NEWS2; đánh giá và đáp ứng theo quy trình đơn vị.')
         elif score>=5 or 3 in parts.values():st.info('NEWS2 cần đánh giá đáp ứng lâm sàng; một thông số đạt 3 điểm cũng cần chú ý.')
         st.caption('Scale 2 không áp dụng mặc định cho mọi người bệnh COPD. Tham khảo NEWS2 RCP.')
+        from ui.scores_panel_v03 import show_next_steps
+        show_next_steps('NEWS2',score)
 
 def abg_view():
     top('⚗️ Phân tích khí máu · v0.2')

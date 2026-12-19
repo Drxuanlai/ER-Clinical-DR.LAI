@@ -1,5 +1,7 @@
 """Compact, mobile-friendly scoring library. Nothing is silently scored as normal."""
 import streamlit as st
+from modules.nihss_guidance import NIHSS_GUIDE, UN_OPTIONS, nihss_options
+from modules.score_recommendations import guidance
 from modules.scores_extended import (heart,wells_pe,perc,gbs,chads_vasc,chads_va,has_bled,
     cockcroft_gault,osmolarity,nihss_total,sofa_total,NIHSS_ITEMS,SOFA_COMPONENTS)
 
@@ -9,7 +11,7 @@ CATALOG = [
  ('HEART','Tim mạch','Đau ngực nghi ACS'),('Wells PE','Hô hấp','Xác suất PE trước xét nghiệm'),
  ('PERC','Hô hấp','Chỉ khi lâm sàng nguy cơ PE thấp'),('NIHSS','Thần kinh','Định lượng thiếu hụt thần kinh'),
  ('SOFA','Hồi sức','6 nhóm rối loạn chức năng cơ quan'),('Glasgow-Blatchford','Tiêu hóa','Xuất huyết tiêu hóa trên'),
- ('CHA₂DS₂-VASc','Tim mạch','Rung nhĩ: nguy cơ đột quỵ'),('HAS-BLED','Tim mạch','Yếu tố nguy cơ xuất huyết'),
+ ('CHA₂DS₂-VA','Tim mạch','Rung nhĩ: nguy cơ đột quỵ · ESC 2024/2026'),('HAS-BLED','Tim mạch','Yếu tố nguy cơ xuất huyết'),
  ('CrCl Cockcroft–Gault','Chuyển hóa','Ước tính độ thanh thải creatinin'),
  ('Osmolality','Chuyển hóa','Áp lực thẩm thấu tính toán')]
 SOURCES={
@@ -18,7 +20,7 @@ SOURCES={
  'Wells PE':'https://www.jacc.org/doi/10.1016/j.jacc.2025.11.005',
  'PERC':'https://www.jacc.org/doi/10.1016/j.jacc.2025.11.005',
  'Glasgow-Blatchford':'https://handbook.ggcmedicines.org.uk/guidelines/gastrointestinal-system/glasgow-blatchford-score/',
- 'CHA₂DS₂-VASc':'https://academic.oup.com/eurheartj/article/45/36/3314/7738779',
+ 'CHA₂DS₂-VA':'https://academic.oup.com/eurheartj/article/45/36/3314/7738779',
 }
 
 def checkbox(text,key=None):return st.checkbox(text,key=key)
@@ -30,9 +32,28 @@ def required(*values):
         return False
     return True
 
+def show_next_steps(name, score=None, **context):
+    """Actionable, non-prescriptive guidance under a verified score."""
+    try:
+        item=guidance(name,score,**context)
+    except ValueError:
+        return
+    st.markdown('#### Ý nghĩa & gợi ý bước tiếp theo')
+    st.info('**Ý nghĩa:** ' + item.meaning)
+    st.markdown('**Cần đánh giá tiếp:**')
+    for line in item.next_steps:
+        st.markdown('- ' + line)
+    st.caption('Lưu ý: ' + item.cautions)
+    if item.source:
+        st.markdown(f'[Nguồn hướng dẫn: {item.source_label}]({item.source})')
+
+
 def result(label,val,suffix='',caption=None):
     st.metric(label,f'{val:g}{suffix}' if isinstance(val,(float,int)) else str(val))
     if caption:st.info(caption)
+    # Every supported calculator now displays next-step guidance below its result.
+    show_next_steps(label, val)
+
 
 def render(legacy_scores):
     st.header('📋 Thang điểm cấp cứu')
@@ -86,6 +107,7 @@ def render(legacy_scores):
         if required(age,hr,spo2):
             d=perc(age,hr,spo2,*flags)
             st.write('Tiêu chí dương tính: '+(', '.join(k for k,v in d.items() if v) or 'Không có'))
+            show_next_steps('PERC', low_pretest=low, any_positive=any(d.values()))
             if not low:st.warning('CHƯA ĐỦ ĐIỀU KIỆN ÁP DỤNG PERC: xác suất lâm sàng thấp chưa được xác nhận.')
             elif any(d.values()):st.warning('PERC dương tính: không dùng quy tắc này để loại trừ PE.')
             else:st.success('PERC âm tính trong bối cảnh xác suất trước xét nghiệm thấp đã xác nhận. Cần đối chiếu quy trình PE của cơ sở.')
@@ -100,13 +122,25 @@ def render(legacy_scores):
         if required(u,sex,hb,sbp,pulse):
             v=gbs(u,hb,sex,sbp,pulse,*flags)
             result('Glasgow-Blatchford',v,'/23','GBS 0–1 chỉ hỗ trợ xác định nhóm nguy cơ rất thấp trong bối cảnh phù hợp; quyết định ra viện cần các điều kiện an toàn khác.')
-    elif selected=='CHA₂DS₂-VASc':
+    elif selected=='CHA₂DS₂-VA':
+        st.info('Thang điểm ưu tiên theo ESC 2024, được tiếp tục sử dụng trong ESC suy tim 2026. Không cộng 1 điểm giới nữ. Hướng dẫn ACC/AHA 2023 vẫn sử dụng CHA₂DS₂-VASc theo cách phân tầng riêng.')
         age=num('Tuổi',18,120)
-        labels=['Suy tim','Tăng huyết áp','Đái tháo đường','Đột quỵ/TIA/thuyên tắc trước đây','Bệnh mạch máu','Giới nữ (thành phần sex của CHA₂DS₂-VASc)']
-        flags=[checkbox(s) for s in labels]
+        labels=['Suy tim (kể cả HFpEF hoặc LVEF ≤40% không triệu chứng)',
+                'Tăng huyết áp hoặc đang điều trị tăng huyết áp',
+                'Đái tháo đường','Đột quỵ/TIA/thuyên tắc động mạch trước đây',
+                'Bệnh mạch vành hoặc bệnh động mạch ngoại biên theo tiêu chí ESC']
+        flags=[checkbox(x,key=f'cha_va_{i}') for i,x in enumerate(labels)]
         if required(age):
-            v=chads_vasc(age,flags[0],flags[1],flags[2],flags[3],flags[4],flags[5]);result('CHA₂DS₂-VASc',v,'/9')
-            st.caption(f'CHA₂DS₂-VA (ESC 2024, không dùng điểm giới tính): {chads_va(age,*flags[:5])}/8. Không tự quyết định chống đông chỉ từ điểm.')
+            v=chads_va(age,*flags)
+            result('CHA₂DS₂-VA',v,'/8')
+            if v==0:st.info('Điểm 0: nguy cơ theo thang điểm thấp; vẫn cần đánh giá toàn bộ bệnh cảnh.')
+            elif v==1:st.info('ESC: cân nhắc chống đông đường uống tùy nguy cơ và quyết định chung với bệnh nhân (IIa C).')
+            else:st.info('ESC: điểm ≥2 là chỉ dấu nguy cơ cao, khuyến nghị chống đông đường uống nếu đủ điều kiện (I C).')
+            st.caption('Không thay thế đánh giá van tim, bệnh cơ tim phì đại/amyloidosis, nguy cơ xuất huyết, chống chỉ định và phác đồ tại bệnh viện. Không tự kê đơn từ điểm.')
+            with st.expander('Đối chiếu CHA₂DS₂-VASc cũ (ACC/AHA 2023)',expanded=False):
+                female=st.checkbox('Giới nữ (điểm theo VASc)',key='vasc_female_legacy')
+                st.metric('CHA₂DS₂-VASc (tham khảo)',f'{chads_vasc(age,*flags,female)}/9')
+                st.caption('Ngưỡng theo ACC/AHA khác với ESC. Không áp ngưỡng CHA₂DS₂-VA lên CHA₂DS₂-VASc.')
     elif selected=='HAS-BLED':
         labels=['Huyết áp tâm thu >160 mmHg không kiểm soát','Chức năng thận bất thường theo định nghĩa HAS-BLED','Chức năng gan bất thường theo định nghĩa HAS-BLED','Tiền sử đột quỵ','Tiền sử/xu hướng xuất huyết','INR dao động (chỉ khi dùng VKA)','Tuổi >65','Dùng thuốc tăng nguy cơ chảy máu (NSAID/kháng kết tập)','Rượu quá mức (theo định nghĩa thang điểm)']
         flags=[checkbox(s) for s in labels]
@@ -130,17 +164,32 @@ def render(legacy_scores):
             data=osmolarity(na,glu,u,gluc_unit,uunit)
             result('Effective osmolality (2Na + glucose)',round(data['effective'],1),' mOsm/kg')
             if data['calculated'] is not None:result('Calculated total osmolarity',round(data['calculated'],1),' mOsm/L')
+            show_next_steps('Osmolality',data['effective'])
             st.caption('Đây là giá trị TÍNH TOÁN, không phải osmolality đo trực tiếp; không suy osmolar gap nếu thiếu kết quả đo.')
     elif selected=='NIHSS':
-        st.warning('NIHSS cần khám trực tiếp theo quy trình chuẩn. Mỗi mục bên dưới phải được chấm sau khám; trường hợp không thể đánh giá (UN) cần ghi riêng và không tính 0.')
-        st.markdown('[Hướng dẫn và biểu mẫu NIHSS chính thức (NINDS)](https://www.ninds.nih.gov/health-information/stroke/assess-and-treat/nih-stroke-scale)')
+        st.info('Chấm sau khi khám trực tiếp theo thứ tự NIHSS. Mỗi lựa chọn mô tả dấu hiệu tương ứng; chưa khám không được mặc định 0. Tổng chỉ hiển thị khi đủ 15 mục và không có mục UN.')
+        st.markdown('[Nguồn gốc và biểu mẫu chuẩn: NINDS NIHSS](https://www.ninds.nih.gov/health-information/stroke/assess-and-treat/nih-stroke-scale)')
         vals={}
+        unavailable=[]
         for key,label,upper in NIHSS_ITEMS:
-            opts=[None]+list(range(upper+1))
-            v=st.selectbox(f'{key} · {label}',opts,index=0,format_func=lambda x:'Chưa đánh giá' if x is None else str(x),key='nihss_'+key)
-            vals[key]=v
-        try:result('NIHSS',nihss_total(vals),'/42','Không lấy tổng khi bất kỳ mục nào chưa đánh giá; các mục có quy tắc UN cần ghi rõ.')
-        except ValueError:st.info(f'Đã chấm {sum(v is not None for v in vals.values())}/{len(vals)} mục. Chưa xuất tổng NIHSS.')
+            guidance,_=NIHSS_GUIDE[key]
+            opts=['NOT_ASSESSED']+[code for code,_ in nihss_options(key)]
+            if key in UN_OPTIONS:opts+=['UN']
+            label_map=dict(nihss_options(key))
+            label_map['NOT_ASSESSED']='Chưa đánh giá'
+            if key in UN_OPTIONS:label_map['UN']='UN — Không đánh giá được (chỉ khi '+UN_OPTIONS[key]+')'
+            with st.container(border=True):
+                v=st.selectbox(f'{key} · {label}',opts,index=0,format_func=lambda x,m=label_map:m[x],key='nihss_'+key)
+                st.caption('Cách khám: '+guidance)
+                if v=='UN':
+                    st.warning('UN không phải 0 điểm. Ghi nguyên nhân vào hồ sơ và dùng cách diễn giải chuẩn; app không xuất tổng số giả.')
+                    unavailable.append(key)
+                vals[key]=None if v in ('NOT_ASSESSED','UN') else int(v)
+        n=sum(v is not None for v in vals.values())
+        if n==len(vals):
+            result('NIHSS',nihss_total(vals),'/42','Điểm lượng hóa thiếu hụt thần kinh; không thay chỉ định hình ảnh não và đánh giá chuyên khoa.')
+        else:
+            st.info(f'Đã chấm {n}/15 mục. Chưa xuất tổng NIHSS.' + (f' UN ở mục: {", ".join(unavailable)}.' if unavailable else ''))
     elif selected=='SOFA':
         st.warning('Phiếu này để nhập điểm từng cơ quan sau khi áp dụng đúng bảng SOFA chuẩn; KHÔNG tự suy điểm khi thiếu PaO₂/FiO₂, tiểu cầu, bilirubin, MAP/vận mạch, GCS, creatinin/nước tiểu.')
         help_text={'Ho hap':'PaO₂/FiO₂; điểm 3–4 có điều kiện hỗ trợ hô hấp trong SOFA cổ điển.',
