@@ -1,7 +1,6 @@
 """Compact, mobile-friendly scoring library. Nothing is silently scored as normal."""
 import streamlit as st
 from modules.nihss_guidance import NIHSS_GUIDE, UN_OPTIONS, nihss_options
-from modules.score_recommendations import guidance
 from modules.scores_extended import (heart,wells_pe,perc,gbs,chads_vasc,chads_va,has_bled,
     cockcroft_gault,osmolarity,nihss_total,sofa_total,NIHSS_ITEMS,SOFA_COMPONENTS)
 
@@ -32,28 +31,9 @@ def required(*values):
         return False
     return True
 
-def show_next_steps(name, score=None, **context):
-    """Actionable, non-prescriptive guidance under a verified score."""
-    try:
-        item=guidance(name,score,**context)
-    except ValueError:
-        return
-    st.markdown('#### Ý nghĩa & gợi ý bước tiếp theo')
-    st.info('**Ý nghĩa:** ' + item.meaning)
-    st.markdown('**Cần đánh giá tiếp:**')
-    for line in item.next_steps:
-        st.markdown('- ' + line)
-    st.caption('Lưu ý: ' + item.cautions)
-    if item.source:
-        st.markdown(f'[Nguồn hướng dẫn: {item.source_label}]({item.source})')
-
-
 def result(label,val,suffix='',caption=None):
     st.metric(label,f'{val:g}{suffix}' if isinstance(val,(float,int)) else str(val))
     if caption:st.info(caption)
-    # Every supported calculator now displays next-step guidance below its result.
-    show_next_steps(label, val)
-
 
 def render(legacy_scores):
     st.header('📋 Thang điểm cấp cứu')
@@ -107,7 +87,6 @@ def render(legacy_scores):
         if required(age,hr,spo2):
             d=perc(age,hr,spo2,*flags)
             st.write('Tiêu chí dương tính: '+(', '.join(k for k,v in d.items() if v) or 'Không có'))
-            show_next_steps('PERC', low_pretest=low, any_positive=any(d.values()))
             if not low:st.warning('CHƯA ĐỦ ĐIỀU KIỆN ÁP DỤNG PERC: xác suất lâm sàng thấp chưa được xác nhận.')
             elif any(d.values()):st.warning('PERC dương tính: không dùng quy tắc này để loại trừ PE.')
             else:st.success('PERC âm tính trong bối cảnh xác suất trước xét nghiệm thấp đã xác nhận. Cần đối chiếu quy trình PE của cơ sở.')
@@ -164,7 +143,6 @@ def render(legacy_scores):
             data=osmolarity(na,glu,u,gluc_unit,uunit)
             result('Effective osmolality (2Na + glucose)',round(data['effective'],1),' mOsm/kg')
             if data['calculated'] is not None:result('Calculated total osmolarity',round(data['calculated'],1),' mOsm/L')
-            show_next_steps('Osmolality',data['effective'])
             st.caption('Đây là giá trị TÍNH TOÁN, không phải osmolality đo trực tiếp; không suy osmolar gap nếu thiếu kết quả đo.')
     elif selected=='NIHSS':
         st.info('Chấm sau khi khám trực tiếp theo thứ tự NIHSS. Mỗi lựa chọn mô tả dấu hiệu tương ứng; chưa khám không được mặc định 0. Tổng chỉ hiển thị khi đủ 15 mục và không có mục UN.')
