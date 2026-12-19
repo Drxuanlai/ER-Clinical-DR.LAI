@@ -1,7 +1,7 @@
 """Compact, mobile-friendly scoring library. Nothing is silently scored as normal."""
 import streamlit as st
 from modules.nihss_guidance import NIHSS_GUIDE, UN_OPTIONS, nihss_options
-from modules.score_recommendations import guidance
+from modules.score_actionable_v033 import interpret
 from modules.scores_extended import (heart,wells_pe,perc,gbs,chads_vasc,chads_va,has_bled,
     cockcroft_gault,osmolarity,nihss_total,sofa_total,NIHSS_ITEMS,SOFA_COMPONENTS)
 
@@ -33,26 +33,35 @@ def required(*values):
     return True
 
 def show_next_steps(name, score=None, **context):
-    """Actionable, non-prescriptive guidance under a verified score."""
+    """Evidence-oriented, score-specific explanation; never a treatment order."""
     try:
-        item=guidance(name,score,**context)
+        item = interpret(name, score, **context)
     except ValueError:
+        st.warning('Chưa đủ dữ liệu để diễn giải điểm hoặc công cụ chưa hỗ trợ.')
         return
-    st.markdown('#### Ý nghĩa & gợi ý bước tiếp theo')
+    st.markdown('### Ý nghĩa & bước tiếp theo')
+    st.markdown(f'**Phân tầng:** {item.severity}')
     st.info('**Ý nghĩa:** ' + item.meaning)
+    if item.contributors:
+        with st.expander('Điểm được tạo từ đâu?', expanded=True):
+            for line in item.contributors:
+                st.markdown('- ' + line)
     st.markdown('**Cần đánh giá tiếp:**')
     for line in item.next_steps:
         st.markdown('- ' + line)
-    st.caption('Lưu ý: ' + item.cautions)
-    if item.source:
-        st.markdown(f'[Nguồn hướng dẫn: {item.source_label}]({item.source})')
+    if item.red_flags:
+        st.markdown('**Dấu hiệu nguy hiểm / không được bỏ qua:**')
+        for line in item.red_flags:
+            st.markdown('- ' + line)
+    st.caption('Giới hạn áp dụng: ' + item.limitations)
+    st.markdown(f'[Nguồn: {item.source_name}]({item.source_url})')
 
 
-def result(label,val,suffix='',caption=None):
+def result(label,val,suffix='',caption=None,**context):
     st.metric(label,f'{val:g}{suffix}' if isinstance(val,(float,int)) else str(val))
     if caption:st.info(caption)
     # Every supported calculator now displays next-step guidance below its result.
-    show_next_steps(label, val)
+    show_next_steps(label, val, **context)
 
 
 def render(legacy_scores):
@@ -93,11 +102,11 @@ def render(legacy_scores):
         trop=st.selectbox('Troponin so với ULN của đúng xét nghiệm',[0,1,2],index=None,format_func=lambda n:['≤ ULN','>1–3 × ULN','>3 × ULN'][n])
         if required(h,e,age,risks,trop):
             score=heart(h,e,age,int(risks),cad,trop)
-            result('HEART',score,'/10','Điểm chỉ có giá trị trong đường chẩn đoán phù hợp; không dùng đơn độc để loại trừ ACS.')
+            result('HEART',score,'/10','Điểm chỉ có giá trị trong đường chẩn đoán phù hợp; không dùng đơn độc để loại trừ ACS.', contributors=[f'Bệnh sử: {h} điểm',f'ECG: {e} điểm',f'Tuổi: {2 if age >= 65 else 1 if age >= 45 else 0} điểm', f'Yếu tố nguy cơ / bệnh mạch vành: {2 if risks >= 3 or cad else 1 if risks >= 1 else 0} điểm',f'Troponin: {trop} điểm'])
     elif selected=='Wells PE':
         labels=['Dấu hiệu lâm sàng DVT','PE nhiều khả năng hơn chẩn đoán khác','Mạch >100/phút','Bất động ≥3 ngày hoặc phẫu thuật 4 tuần qua','Tiền sử DVT/PE','Ho ra máu','Ung thư hoạt động']
         answers=[checkbox(x) for x in labels]
-        score=wells_pe(*answers);result('Wells PE (3 mức / 2 mức)',score)
+        score=wells_pe(*answers);result('Wells PE',score,contributors=[f'{label}: +{weight}' for label, chosen, weight in zip(labels,answers,[3,3,1.5,1.5,1.5,1,1]) if chosen])
         st.caption('Phân loại 2 mức: >4 PE likely; ≤4 PE unlikely. Không đồng nghĩa loại trừ PE; phối hợp xác suất trước xét nghiệm và chiến lược xét nghiệm phù hợp.')
     elif selected=='PERC':
         low=st.checkbox('Bác sĩ đã xác định xác suất PE trước xét nghiệm THẤP',value=False)
@@ -121,7 +130,7 @@ def render(legacy_scores):
         flags=[checkbox(s) for s in labels]
         if required(u,sex,hb,sbp,pulse):
             v=gbs(u,hb,sex,sbp,pulse,*flags)
-            result('Glasgow-Blatchford',v,'/23','GBS 0–1 chỉ hỗ trợ xác định nhóm nguy cơ rất thấp trong bối cảnh phù hợp; quyết định ra viện cần các điều kiện an toàn khác.')
+            result('Glasgow-Blatchford',v,'/23','GBS 0–1 chỉ hỗ trợ xác định nhóm nguy cơ rất thấp trong bối cảnh phù hợp; quyết định ra viện cần các điều kiện an toàn khác.', contributors=[f'Urê: {u:g} mmol/L',f'Hb: {hb:g} g/dL',f'HATT: {sbp:g} mmHg',f'Mạch: {pulse:g}/phút']+[label for label,flag in zip(labels,flags) if flag])
     elif selected=='CHA₂DS₂-VA':
         st.info('Thang điểm ưu tiên theo ESC 2024, được tiếp tục sử dụng trong ESC suy tim 2026. Không cộng 1 điểm giới nữ. Hướng dẫn ACC/AHA 2023 vẫn sử dụng CHA₂DS₂-VASc theo cách phân tầng riêng.')
         age=num('Tuổi',18,120)
@@ -132,7 +141,7 @@ def render(legacy_scores):
         flags=[checkbox(x,key=f'cha_va_{i}') for i,x in enumerate(labels)]
         if required(age):
             v=chads_va(age,*flags)
-            result('CHA₂DS₂-VA',v,'/8')
+            result('CHA₂DS₂-VA',v,'/8',contributors=[f'Tuổi {age:g} năm']+[label for label,flag in zip(labels,flags) if flag])
             if v==0:st.info('Điểm 0: nguy cơ theo thang điểm thấp; vẫn cần đánh giá toàn bộ bệnh cảnh.')
             elif v==1:st.info('ESC: cân nhắc chống đông đường uống tùy nguy cơ và quyết định chung với bệnh nhân (IIa C).')
             else:st.info('ESC: điểm ≥2 là chỉ dấu nguy cơ cao, khuyến nghị chống đông đường uống nếu đủ điều kiện (I C).')
@@ -144,7 +153,7 @@ def render(legacy_scores):
     elif selected=='HAS-BLED':
         labels=['Huyết áp tâm thu >160 mmHg không kiểm soát','Chức năng thận bất thường theo định nghĩa HAS-BLED','Chức năng gan bất thường theo định nghĩa HAS-BLED','Tiền sử đột quỵ','Tiền sử/xu hướng xuất huyết','INR dao động (chỉ khi dùng VKA)','Tuổi >65','Dùng thuốc tăng nguy cơ chảy máu (NSAID/kháng kết tập)','Rượu quá mức (theo định nghĩa thang điểm)']
         flags=[checkbox(s) for s in labels]
-        score=has_bled(*flags);result('HAS-BLED',score,'/9','Điểm cao gợi ý cần điều chỉnh yếu tố nguy cơ và theo dõi; không phải lý do độc lập để từ chối chống đông.')
+        score=has_bled(*flags);result('HAS-BLED',score,'/9','Điểm cao gợi ý cần điều chỉnh yếu tố nguy cơ và theo dõi; không phải lý do độc lập để từ chối chống đông.',contributors=[label for label,flag in zip(labels,flags) if flag])
     elif selected=='CrCl Cockcroft–Gault':
         age=num('Tuổi (≥18)',18,120);weight=num('Cân nặng dùng tính toán (kg)',1,350,step=.1)
         sex=st.selectbox('Giới tính sử dụng trong công thức',['Nam','Nu'],index=None,format_func=lambda s:'Nam' if s=='Nam' else 'Nữ')
@@ -187,7 +196,7 @@ def render(legacy_scores):
                 vals[key]=None if v in ('NOT_ASSESSED','UN') else int(v)
         n=sum(v is not None for v in vals.values())
         if n==len(vals):
-            result('NIHSS',nihss_total(vals),'/42','Điểm lượng hóa thiếu hụt thần kinh; không thay chỉ định hình ảnh não và đánh giá chuyên khoa.')
+            result('NIHSS',nihss_total(vals),'/42','Điểm lượng hóa thiếu hụt thần kinh; không thay chỉ định hình ảnh não và đánh giá chuyên khoa.',contributors=[f'{key} · {label}: {vals[key]} điểm' for key,label,_ in NIHSS_ITEMS if vals[key]>0])
         else:
             st.info(f'Đã chấm {n}/15 mục. Chưa xuất tổng NIHSS.' + (f' UN ở mục: {", ".join(unavailable)}.' if unavailable else ''))
     elif selected=='SOFA':
@@ -199,7 +208,7 @@ def render(legacy_scores):
         values={}
         for title in SOFA_COMPONENTS:
             values[title]=st.selectbox(f'{title} · 0–4', [None,0,1,2,3,4],index=0,format_func=lambda n:'Chưa chấm' if n is None else str(n),help=help_text[title],key='sofa_'+title)
-        try:result('SOFA',sofa_total(values),'/24','Tổng điểm chỉ được tính khi cả sáu thành phần đã được chấm đúng theo bảng chuẩn.')
+        try:result('SOFA',sofa_total(values),'/24','Tổng điểm chỉ được tính khi cả sáu thành phần đã được chấm đúng theo bảng chuẩn.',contributors=[f'{key}: {score} điểm' for key,score in values.items() if score>0])
         except ValueError:st.info('Chưa đủ thành phần SOFA. Không mặc định các cơ quan chưa đánh giá là bình thường.')
     if selected in SOURCES:st.markdown('[Tài liệu tham khảo cho công cụ này]('+SOURCES[selected]+')')
     st.caption('ER Clinical Copilot v0.3 · Chưa được thẩm định để dùng như công cụ duy nhất trong quyết định lâm sàng.')

@@ -54,7 +54,7 @@ def scores_legacy(embedded=False,forced_name=None):
         with c: m=st.selectbox('Vận động (M)',[6,5,4,3,2,1],format_func=lambda x:{6:'6 · Làm theo lệnh',5:'5 · Định vị đau',4:'4 · Rút chi',3:'3 · Gấp bất thường',2:'2 · Duỗi bất thường',1:'1 · Không'}[x])
         st.metric('GCS',f'{gcs(e,v,m)}/15');st.caption(f'E{e} V{v} M{m}. Khi không đánh giá được do NKQ/an thần, không tự chấm V=1; ghi thành phần không kiểm tra được.')
         from ui.scores_panel_v03 import show_next_steps
-        show_next_steps('GCS',gcs(e,v,m))
+        show_next_steps('GCS',gcs(e,v,m),contributors=[f'Mở mắt E{e}', f'Lời nói V{v}', f'Vận động M{m}'])
     elif name=='qSOFA':
         a,b=st.columns(2)
         with a: rr=field('Nhịp thở /phút',20,max_value=100)
@@ -63,7 +63,7 @@ def scores_legacy(embedded=False,forced_name=None):
         score=qsofa(rr,sbp,altered);st.metric('qSOFA',f'{score}/3')
         st.caption('qSOFA không được dùng một mình để loại trừ hoặc sàng lọc nhiễm khuẩn huyết.')
         from ui.scores_panel_v03 import show_next_steps
-        show_next_steps('qSOFA',score)
+        show_next_steps('qSOFA',score,contributors=([f'Nhịp thở {rr:g}/phút ≥22' ] if rr >= 22 else []) + ([f'HATT {sbp:g} mmHg ≤100'] if sbp <= 100 else []) + (['Thay đổi ý thức'] if altered else []))
     elif name=='CURB-65':
         c=st.checkbox('Lú lẫn mới xuất hiện')
         a,b,d=st.columns(3)
@@ -76,7 +76,7 @@ def scores_legacy(embedded=False,forced_name=None):
         st.metric('CURB-65',f'{curb65(c,u,rr,sbp,dbp,age)}/5')
         st.caption('Dùng trong đánh giá viêm phổi mắc phải cộng đồng ở người lớn; không thay thế đánh giá mức độ nặng và chỉ định nhập viện.')
         from ui.scores_panel_v03 import show_next_steps
-        show_next_steps('CURB-65',curb65(c,u,rr,sbp,dbp,age))
+        show_next_steps('CURB-65',curb65(c,u,rr,sbp,dbp,age),contributors=(['Lú lẫn mới: +1'] if c else []) + ([f'Urê {u:g} mmol/L >7: +1'] if u > 7 else []) + ([f'Nhịp thở {rr:g}/phút ≥30: +1'] if rr >= 30 else []) + ([f'Huyết áp {sbp:g}/{dbp:g} mmHg (HATT <90 hoặc HATTr ≤60): +1'] if sbp < 90 or dbp <= 60 else []) + ([f'Tuổi {age} ≥65: +1'] if age >= 65 else []))
     else:
         a,b,c=st.columns(3)
         with a: rr=field('Nhịp thở /phút',18,max_value=100);spo2=field('SpO₂ (%)',97,max_value=100)
@@ -91,7 +91,7 @@ def scores_legacy(embedded=False,forced_name=None):
         elif score>=5 or 3 in parts.values():st.info('NEWS2 cần đánh giá đáp ứng lâm sàng; một thông số đạt 3 điểm cũng cần chú ý.')
         st.caption('Scale 2 không áp dụng mặc định cho mọi người bệnh COPD. Tham khảo NEWS2 RCP.')
         from ui.scores_panel_v03 import show_next_steps
-        show_next_steps('NEWS2',score)
+        show_next_steps('NEWS2',score,single_parameter_3=(3 in parts.values()),contributors=[f'{k}: {v} điểm' for k,v in parts.items() if v>0])
 
 def abg_view():
     top('⚗️ Phân tích khí máu · v0.2')
