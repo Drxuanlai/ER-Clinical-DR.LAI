@@ -1,7 +1,6 @@
 import streamlit as st
 from modules.calculators import gcs,qsofa,curb65,news2,abg,infusion_rate,reverse_dose
 from modules.abg_advanced import analyze_abg, parse_number
-
 st.set_page_config(page_title='ER Clinical Copilot', page_icon='🩺', layout='wide', initial_sidebar_state='collapsed')
 st.markdown('''<style>
 .block-container{max-width:1000px;padding-top:1.3rem;padding-bottom:3rem}
@@ -13,22 +12,19 @@ div[data-testid="stButton"] button:hover{border-color:#7c8798;background:#f8fafc
 .er-card{border:1px solid #e3e6ea;border-radius:18px;padding:13px 18px;background:#fff;margin-top:12px}
 .er-small{color:#687485;font-size:.85rem}
 </style>''',unsafe_allow_html=True)
-
 if 'page' not in st.session_state: st.session_state.page='home'
 
 def field(label, value, step=1.0, min_value=0.,max_value=None,key=None):
     return st.number_input(label,min_value=float(min_value),max_value=float(max_value) if max_value is not None else None,value=float(value),step=float(step),key=key)
 
 def go(name):st.session_state.page=name
-
 def header():
     st.title('ER Clinical Copilot')
     st.markdown('<div class="er-sub">Emergency & Critical Care Toolkit</div>',unsafe_allow_html=True)
     st.caption('Bản MVP nghiên cứu cho người lớn · Không lưu dữ liệu định danh bệnh nhân · Không thay thế đánh giá của bác sĩ')
-
 def home():
     header()
-    cards=[('📋  Thang điểm','14 công cụ · tìm theo bệnh cảnh','scores',True),('💉  Liều thuốc','Theo cân nặng, chức năng thận và chỉ định','meds',False),('💧  Vận mạch','Quy đổi mcg/kg/phút ↔ mL/giờ','pressors',True),('⚗️  Khí máu','pH · PaCO₂ · HCO₃⁻ · AG · Winter','abg',True),('♡  ECG nhanh','Nhịp · QRS · QTc · ST–T','ecg',False),('📖  Phác đồ cấp cứu','Checklist theo bệnh cảnh','protocols',False)]
+    cards=[('📋  Thang điểm','14 công cụ · tìm theo bệnh cảnh','scores',True),('💉  Liều thuốc','Theo cân nặng, chức năng thận và chỉ định','meds',False),('💧  BTĐ · Thuốc truyền','Vận mạch · Inotrope · Hạ áp · v0.2','pressors',True),('⚗️  Khí máu','pH · PaCO₂ · HCO₃⁻ · AG · Winter','abg',True),('♡  ECG nhanh','Nhịp · QRS · QTc · ST–T','ecg',False),('📖  Phác đồ cấp cứu','Checklist theo bệnh cảnh','protocols',False)]
     for i in range(0,len(cards),2):
         cols=st.columns(2,gap='medium')
         for col,(name,desc,target,enabled) in zip(cols,cards[i:i+2]):
@@ -37,7 +33,6 @@ def home():
                     st.markdown(f'#### {name}')
                     st.caption(desc if enabled else desc+' · Sắp bổ sung')
                     if st.button('Mở module' if enabled else 'Chưa mở',key='card_'+target,disabled=not enabled,use_container_width=True):go(target);st.rerun()
-
 def top(title):
     if st.button('← Trang chủ',key='back'):go('home');st.rerun()
     st.header(title)
@@ -45,7 +40,6 @@ def top(title):
 def scores_legacy(embedded=False,forced_name=None):
     if not embedded:
         top('📋 Thang điểm cấp cứu')
-
     name=forced_name if forced_name is not None else st.selectbox('Chọn thang điểm',['GCS','qSOFA','NEWS2','CURB-65'])
     if name=='GCS':
         a,b,c=st.columns(3)
@@ -106,7 +100,6 @@ def scores_legacy(embedded=False,forced_name=None):
         st.caption('Scale 2 không áp dụng mặc định cho mọi người bệnh COPD. Tham khảo NEWS2 RCP.')
         from ui.scores_panel_v03 import show_next_steps
         show_next_steps('NEWS2',score,single_parameter_3=(3 in parts.values()),contributors=[f'{k}: {v} điểm' for k,v in parts.items() if v>0])
-
 def abg_view():
     top('⚗️ Phân tích khí máu · v0.2')
     st.caption('Nhập số thập phân với dấu phẩy hoặc dấu chấm. pH giữ nguyên ba chữ số (ví dụ 7,497). Các công thức bù trừ là ước lượng.')
@@ -168,30 +161,10 @@ def abg_view():
             st.caption('HCO₃⁻ trên nhiều máy khí máu được tính từ pH/PaCO₂; kiểm tra này không phải xác minh độc lập.')
         st.caption('Chỉ áp dụng cho mẫu khí máu động mạch người lớn. Không tự xác định nguyên nhân hoặc phác đồ điều trị. Cần bệnh sử, thông khí/oxy, điều trị đang dùng, xét nghiệm và quy trình cơ sở.')
     except ValueError as exc:st.error(str(exc))
-
 def pressors():
-    top('💧 Quy đổi tốc độ truyền vận mạch')
-    st.warning('CHẾ ĐỘ TÍNH TOÁN / NGHIÊN CỨU. Không phải bảng liều kê đơn hay hướng dẫn pha thuốc. Chỉ dùng khi y lệnh, chế phẩm và nồng độ cuối đã được xác minh theo quy trình cơ sở.')
-    st.text_input('Tên thuốc (để ghi chú, không dùng để chọn liều)',placeholder='Ví dụ: norepinephrine',key='drug_note')
-    a,b,c=st.columns(3)
-    with a:weight=field('Cân nặng (kg)',60,step=.5,min_value=.1,max_value=400)
-    with b:mg=field('Tổng lượng hoạt chất (mg)',4,step=.1,min_value=.000001,max_value=10000)
-    with c:volume=field('Thể tích cuối (mL)',50,step=1,min_value=.01,max_value=2000)
-    mode=st.radio('Chiều tính',['Liều → mL/giờ','mL/giờ → liều'],horizontal=True)
-    try:
-        if mode.startswith('Liều'):
-            dose=field('Liều đã có y lệnh (mcg/kg/phút)',.1,step=.01,max_value=10000)
-            res=infusion_rate(weight,mg,volume,dose)
-            st.metric('Tốc độ tính được',f"{res['rate_ml_h']:.2f} mL/giờ")
-            st.write(f"Nồng độ tính từ dữ liệu nhập: **{res['concentration_mcg_ml']:.3f} mcg/mL**")
-        else:
-            rate=field('Tốc độ truyền (mL/giờ)',4.5,step=.1,max_value=2000)
-            dose=reverse_dose(weight,mg,volume,rate)
-            st.metric('Liều quy đổi',f'{dose:.4f} mcg/kg/phút')
-        st.code('mL/giờ = [liều (mcg/kg/phút) × cân nặng (kg) × 60] / nồng độ (mcg/mL)')
-        st.error('TRƯỚC KHI ÁP DỤNG: đối chiếu loại thuốc, dạng muối/đơn vị hoạt chất, pha cuối, chỉ định, cân nặng sử dụng, y lệnh và bơm truyền; kiểm tra độc lập bởi nhân viên có thẩm quyền.')
-    except ValueError as e:st.error(str(e))
-
+    top('💧 BTĐ · Thuốc truyền · v0.2')
+    from btd_streamlit import render_btd
+    render_btd()
 def scores():
     top('📋 Thang điểm cấp cứu')
     from ui.scores_panel_v03 import render

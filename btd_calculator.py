@@ -74,3 +74,53 @@ def calculate(drug_name, amount, final_volume_ml, weight_kg, value, direction="d
     return {"drug": drug, "concentration": concentration, "result": result,
             "result_unit": result_unit, "amount_unit": drug.concentration_unit,
             "direction": direction}
+
+
+def dose_table(drug_name, amount, final_volume_ml, weight_kg, doses):
+    """Return precise dose -> mL/h rows for user-supplied doses only."""
+    if not doses:
+        raise ValueError('Cần ít nhất một mức liều đã nhập')
+    if len(doses) > 30:
+        raise ValueError('Tối đa 30 mức liều')
+    rows = []
+    for dose in doses:
+        r = calculate(drug_name, amount, final_volume_ml, weight_kg, dose)
+        rows.append({'dose': decimal_value(dose, 'Mức liều'), 'rate_ml_h': r['result']})
+    return rows
+
+
+def rate_table(drug_name, amount, final_volume_ml, weight_kg, rates):
+    """Return mL/h -> dose rows for user-supplied rates only."""
+    if not rates:
+        raise ValueError('Cần ít nhất một tốc độ đã nhập')
+    if len(rates) > 30:
+        raise ValueError('Tối đa 30 tốc độ')
+    rows = []
+    for rate in rates:
+        r = calculate(drug_name, amount, final_volume_ml, weight_kg, rate, 'rate_to_dose')
+        rows.append({'rate_ml_h': decimal_value(rate, 'Tốc độ'), 'dose': r['result']})
+    return rows
+
+
+def parse_levels(text):
+    """Parse comma/semicolon/newline delimited positive decimal values; use dot decimals."""
+    if not str(text).strip():
+        raise ValueError('Nhập các mức cách nhau bởi dấu chấm phẩy (;)')
+    raw = str(text).replace('\n', ';').split(';')
+    if len(raw) > 30:
+        raise ValueError('Tối đa 30 mức trong một bảng')
+    result = [decimal_value(piece.strip(), 'Mức nhập') for piece in raw]
+    if any(n < 0 for n in result):
+        raise ValueError('Mức nhập không được âm')
+    return result
+
+
+def formula_text(drug_name):
+    drug = DRUGS[drug_name]
+    if drug.unit == 'mcg/kg/phút':
+        return 'mL/giờ = liều (mcg/kg/phút) × cân nặng (kg) × 60 / [nồng độ (mg/mL) × 1000]'
+    if drug.unit == 'mcg/phút':
+        return 'mL/giờ = liều (mcg/phút) × 60 / [nồng độ (mg/mL) × 1000]'
+    if drug.unit == 'đơn vị/phút':
+        return 'mL/giờ = liều (đơn vị/phút) × 60 / nồng độ (đơn vị/mL)'
+    return 'mL/giờ = liều (mg/giờ) / nồng độ (mg/mL)'
