@@ -24,7 +24,7 @@ def header():
     st.caption('Bản MVP nghiên cứu cho người lớn · Không lưu dữ liệu định danh bệnh nhân · Không thay thế đánh giá của bác sĩ')
 def home():
     header()
-    cards=[('📋  Thang điểm','14 công cụ · tìm theo bệnh cảnh','scores',True),('💉  Liều thuốc','Theo cân nặng, chức năng thận và chỉ định','meds',False),('💧  BTĐ · Thuốc truyền','Vận mạch · Inotrope · Hạ áp · v0.2','pressors',True),('⚗️  Khí máu','pH · PaCO₂ · HCO₃⁻ · AG · Winter','abg',True),('♡  ECG nhanh','Nhịp · QRS · QTc · ST–T','ecg',False),('📖  Phác đồ cấp cứu','Checklist theo bệnh cảnh','protocols',False)]
+    cards=[('📋  Thang điểm','14 công cụ · tìm theo bệnh cảnh','scores',True),('🧮  Điện giải & CrCl','Osmolality · AG · CrCl · Phase 2 beta','phase2',True),('💧  BTĐ · Thuốc truyền','Vận mạch · Inotrope · Hạ áp · v0.3','pressors',True),('⚗️  Khí máu','pH · PaCO₂ · HCO₃⁻ · AG · Winter','abg',True),('💉  Emergency Drugs','Danh mục thuốc · sẽ thẩm định liều','meds',True),('📖  Phác đồ cấp cứu','Checklist theo bệnh cảnh','protocols',False)]
     for i in range(0,len(cards),2):
         cols=st.columns(2,gap='medium')
         for col,(name,desc,target,enabled) in zip(cols,cards[i:i+2]):
@@ -162,7 +162,7 @@ def abg_view():
         st.caption('Chỉ áp dụng cho mẫu khí máu động mạch người lớn. Không tự xác định nguyên nhân hoặc phác đồ điều trị. Cần bệnh sử, thông khí/oxy, điều trị đang dùng, xét nghiệm và quy trình cơ sở.')
     except ValueError as exc:st.error(str(exc))
 def pressors():
-    top('💧 BTĐ · Thuốc truyền · v0.2')
+    top('💧 BTĐ · Thuốc truyền · v0.3')
     from btd_streamlit import render_btd
     render_btd()
 def scores():
@@ -174,3 +174,7 @@ if st.session_state.page=='home':home()
 elif st.session_state.page=='scores':scores()
 elif st.session_state.page=='abg':abg_view()
 elif st.session_state.page=='pressors':pressors()
+elif st.session_state.page in ('phase2', 'meds'):
+    top('🧮 Điện giải, thận & Thuốc cấp cứu · Phase 2 beta')
+    from phase2_streamlit import render_phase2
+    render_phase2()
